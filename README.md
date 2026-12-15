@@ -10,8 +10,11 @@ A simple GUI-based auto typer built with Python. Useful for typing code, command
 
 - Clean and modern dark-themed interface
 - Large text area that preserves formatting (newlines, tabs, spaces, special characters)
+- Live character and line count, and a Clear button (undo with Ctrl+Z)
 - Adjustable delay before typing starts (with countdown)
 - Typing speed control
+- Language presets that type code the way VS Code expects it
+- Real Keystrokes mode (Windows) for apps that ignore ordinary key input
 - Key presses and hotkeys mid-script with `<KeyPress>` tags
 - Per-line waits with `<Wait>` tags, on top of the global line delay
 - Quick Insert tray with your recently used key presses
@@ -63,11 +66,12 @@ minutes, and no stray newline is typed for the tag lines themselves.
   `git branch <KeyPress> Enter <KeyPress>` types the command and then runs it.
 - **Several tags can share one line** and run left to right, mixing both kinds:
   `<KeyPress> Right <KeyPress> <KeyPress> Up <KeyPress> <Wait> 5 <Wait> <KeyPress> Enter <KeyPress>`.
-  On a line that holds only tags, the spaces between them are layout and are not
-  typed into the target.
-- Every key press is followed by a fixed **500 ms** pause, so the target has
-  time to act on one key before the next arrives. It applies to each press in a
-  sequence as well, and is not configurable.
+  The spaces between two tags are layout and are not typed into the target,
+  whether the tags sit on a line of their own or inside a line.
+- Every key press has a fixed **1 second** pause **before and after** it, so the
+  target has caught up with the typing before the key lands and has time to act
+  on it before anything else arrives. Back-to-back presses share the pause, so
+  they are 1 second apart, not 2. It is not configurable.
 - The global **Line Delay** still applies to every typed line. A `<Wait>` tag is
   extra, for the one spot that needs longer.
 - The status bar names the line being typed, and counts a wait down live, as in
@@ -76,6 +80,17 @@ minutes, and no stray newline is typed for the tag lines themselves.
 - A malformed tag stops the run before any typing starts, and the problem is
   shown in the status bar.
 - Tags are not matched across lines; keep each one on a single line.
+
+### Example: complete a command from shell history
+
+```
+<KeyPress> Ctrl + R <KeyPress>
+docker volume <KeyPress> Right <KeyPress> <KeyPress> Enter <KeyPress>
+```
+
+This opens reverse search, types part of a command, accepts the match with
+Right, then runs it with Enter. The pause before Right gives the search time to
+find its match.
 
 ### Key names
 
@@ -105,6 +120,60 @@ The **Quick Insert** row under the text area writes the syntax for you:
 
 ---
 
+## Language Preset
+
+The **Language** dropdown says what you are typing:
+
+- **A code format** (Python, JavaScript, TypeScript, React (JSX), Java, C, C++,
+  SQL, YAML, TOML, Markdown): for typing into VS Code, which auto-indents and
+  auto-closes as you type. Auto Typer undoes both, so the file comes out exactly
+  as written.
+- **Plain Text**: for terminals, chat apps and anything else that does not
+  auto-indent. Every character, indentation included, is typed as is.
+
+Pick the code format when typing into VS Code. With Plain Text, each line's own
+indentation is added on top of what VS Code already indented, so nested lines
+drift further right.
+
+How a code format is typed:
+
+- **Indentation** is written to match the script exactly. After each Enter, Auto
+  Typer clears whatever VS Code indented the new line with and types the
+  script's own indentation. It does not predict VS Code's auto-indent, which
+  changes with the language, its settings and the extensions installed. Blank
+  lines are left empty.
+- **Auto-closed brackets, quotes and tags** never end up doubled. Whatever VS
+  Code inserts on its own sits to the right of the caret, so before each new
+  line Auto Typer selects to the end of the line and the Enter replaces it.
+- **Suggestions** can never swallow a line break. New lines are made with
+  Ctrl+Enter (VS Code's "insert line below"), which a suggestion popup ignores,
+  where Enter would accept the suggestion instead.
+
+---
+
+## Input Mode
+
+| Mode | Sends | Use it for |
+| --- | --- | --- |
+| Standard | Virtual-key input, through pyautogui | Editors, browsers, chat apps: almost everything |
+| Real Keystrokes | Hardware scan codes, through pydirectinput, as a physical keyboard does | Apps that ignore virtual keys: games, remote desktops, anything reading DirectInput |
+
+Real Keystrokes is **Windows only**, since pydirectinput is. On macOS and Linux
+the option is shown but disabled.
+
+In Real Keystrokes mode, characters with no key on a US keyboard (accents,
+emoji, non-Latin scripts) cannot be typed. They are skipped and counted, and the
+status bar reports how many when the run ends.
+
+Both modes send the arrows, Home, End, Page Up/Down, Insert and Delete as the
+real navigation keys, so they also work with NumLock on, and Shift with them
+selects text as it should.
+
+To abort a run in either mode, press **Stop** or throw the mouse into the top-left corner
+of the screen.
+
+---
+
 ## Requirements
 
 - Python 3.8 or higher
@@ -127,13 +196,40 @@ Use the following command to execute the script:
 python Typer.py
 ```
 
+## Tests
+
+The unit tests check that every Language Preset types its sample exactly:
+Plain Text character for character, and Python, YAML, TOML, Markdown and
+JavaScript into a model of VS Code that auto-indents, auto-closes brackets and
+pops up suggestions. They also cover the `<KeyPress>` and `<Wait>` tags and both
+Input Modes. Nothing is really typed: the keyboard is replaced by a recorder.
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+They need nothing beyond Python itself.
+
+### Pre-commit hook
+
+The tests also run on their own before every commit, on your machine, and a
+failing test stops the commit. Git cannot switch a hook on by itself when a
+repository is cloned, so turn it on once, right after cloning:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+`build.bat` runs this for you, so it is already on once you have built. To skip
+the tests for one commit, use `git commit --no-verify`.
+
 ## Building
 
 `build.bat` builds the application folder and then the installer. Pass the
 version as the first argument:
 
 ```bat
-build.bat 2.3.0
+build.bat 2.5.0
 ```
 
 The build needs [Inno Setup 6](https://jrsoftware.org/isdl.php) for the
@@ -160,8 +256,8 @@ ships is the one in the tag.
 2. Tag that commit and push the tag:
 
 ```bash
-git tag -a v2.3.0 -m "Release v2.3.0"
-git push origin v2.3.0
+git tag -a v2.5.0 -m "Release v2.5.0"
+git push origin v2.5.0
 ```
 
 The tag must be `vMAJOR.MINOR.PATCH`; anything else is rejected before the build
@@ -172,6 +268,6 @@ that version, and publishes the GitHub release with
 To redo a release, move the tag and force-push it:
 
 ```bash
-git tag -f -a v2.3.0 -m "Release v2.3.0"
-git push --force origin v2.3.0
+git tag -f -a v2.5.0 -m "Release v2.5.0"
+git push --force origin v2.5.0
 ```
